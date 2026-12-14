@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grocy Product Picture Finder</title>
+  <style>
+    :root { color-scheme: light dark; --accent:#03a9f4; --card:#ffffff; --text:#1f2937; --muted:#64748b; --line:#dbe3ea; --danger:#b91c1c; --ok:#047857; }
+    @media (prefers-color-scheme: dark) { :root { --card:#17212b; --text:#e5edf5; --muted:#9fb0c0; --line:#334155; --danger:#fca5a5; --ok:#6ee7b7; } }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--text); background:transparent; }
+    main { max-width:1200px; margin:auto; padding:18px; }
+    h1 { font-size:1.65rem; margin:0 0 4px; }
+    h2 { margin:.2rem 0; font-size:1.2rem; }
+    a { color:var(--accent); }
+    .muted { color:var(--muted); }
+    .toolbar,.stats,.actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    .toolbar { justify-content:space-between; margin:14px 0; }
+    .stats { margin:12px 0 18px; }
+    .stat { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px; min-width:145px; }
+    .stat strong { display:block; font-size:1.25rem; }
+    button,.button { appearance:none; border:1px solid var(--line); border-radius:8px; padding:9px 12px; cursor:pointer; background:var(--card); color:var(--text); font-weight:600; text-decoration:none; }
+    button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+    button.danger { color:var(--danger); }
+    button:disabled { opacity:.55; cursor:not-allowed; }
+    .flash { border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:8px 0; background:var(--card); }
+    .flash.success { border-left:5px solid var(--ok); }
+    .flash.error { border-left:5px solid var(--danger); }
+    .flash.warning { border-left:5px solid #d97706; }
+    .queue { display:grid; gap:14px; }
+    .product { display:grid; grid-template-columns:minmax(220px,1fr) minmax(280px,2fr); gap:16px; border:1px solid var(--line); border-radius:12px; background:var(--card); padding:14px; }
+    .candidate-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; }
+    .candidate { border:1px solid var(--line); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
+    .candidate img { width:100%; aspect-ratio:1/1; object-fit:contain; background:#fff; }
+    .candidate-body { padding:10px; display:flex; flex-direction:column; gap:7px; height:100%; }
+    .badge { display:inline-block; border:1px solid var(--line); border-radius:999px; padding:2px 7px; font-size:.76rem; color:var(--muted); }
+    .badge.exact { color:var(--ok); font-weight:700; }
+    .candidate form { margin-top:auto; }
+    .manual { margin-top:14px; display:flex; gap:8px; }
+    .manual input { flex:1; min-width:140px; padding:9px; border:1px solid var(--line); border-radius:8px; background:transparent; color:var(--text); }
+    .empty { border:1px dashed var(--line); border-radius:12px; padding:30px; text-align:center; }
+    .error-text { color:var(--danger); }
+    @media (max-width:760px) { .product { grid-template-columns:1fr; } .manual { flex-direction:column; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Grocy Product Picture Finder</h1>
+    <div class="muted">Review and upload missing product images to <a href="{{ grocy_url }}" target="_blank" rel="noopener">Grocy</a>.</div>
+  </header>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}
+  {% endwith %}
+
+  <div class="toolbar">
+    <div class="actions">
+      <form method="post" action="{{ url_for('scan_now') }}"><button class="primary" {% if scanner.scanning %}disabled{% endif %}>{{ 'Scanning…' if scanner.scanning else 'Scan now' }}</button></form>
+      <form method="post" action="{{ url_for('upload_exact') }}"><button>Upload exact barcode matches</button></form>
+      {% if show_ignored %}<a class="button" href="{{ url_for('index') }}">Show active queue</a>{% else %}<a class="button" href="{{ url_for('index', show='ignored') }}">Show hidden ({{ ignored_count }})</a>{% endif %}
+      {% if ignored_count %}<form method="post" action="{{ url_for('restore_all') }}"><button>Restore all hidden</button></form>{% endif %}
+    </div>
+    <span class="muted">Last scan: {{ last_scan }}</span>
+  </div>
+
+  <section class="stats">
+    <div class="stat"><span class="muted">Grocy</span><strong>{{ scanner.grocy_version or 'Connecting…' }}</strong></div>
+    <div class="stat"><span class="muted">Missing pictures</span><strong>{{ scanner.total_missing }}</strong></div>
+    <div class="stat"><span class="muted">Review queue</span><strong>{{ items|length }}</strong></div>
+    <div class="stat"><span class="muted">Hidden</span><strong>{{ ignored_count }}</strong></div>
+  </section>
+
+  {% if scanner.last_error %}<div class="flash error"><strong>Scan error:</strong> {{ scanner.last_error }}</div>{% endif %}
+
+  <section class="queue">
+  {% for item in items %}
+    {% set hidden = item.product_id in ignored %}
+    <article class="product">
+      <div>
+        <h2>{{ item.product_name }}</h2>
+        <div class="muted">Grocy product #{{ item.product_id }}</div>
+        <p>{% if item.barcodes %}<strong>Barcode:</strong> {{ item.barcodes|join(', ') }}{% else %}<span class="muted">No barcode assigned</span>{% endif %}</p>
+        {% if item.error %}<p class="error-text">{{ item.error }}</p>{% endif %}
+        <div class="actions">
+          {% if hidden %}
+            <form method="post" action="{{ url_for('restore', product_id=item.product_id) }}"><button>Restore</button></form>
+          {% else %}
+            <form method="post" action="{{ url_for('ignore', product_id=item.product_id) }}"><button class="danger">Hide</button></form>
+          {% endif %}
+          <a class="button" href="{{ grocy_url }}/product/{{ item.product_id }}" target="_blank" rel="noopener">Open in Grocy</a>
+        </div>
+        {% if not hidden %}
+        <form class="manual" method="post" action="{{ url_for('manual_upload', product_id=item.product_id) }}">
+          <input name="image_url" type="url" required placeholder="Paste a direct product image URL">
+          <button>Upload URL</button>
+        </form>
+        {% endif %}
+      </div>
+      <div>
+        {% if item.candidates %}
+        <div class="candidate-grid">
+          {% for candidate in item.candidates %}
+          <div class="candidate">
+            <img loading="lazy" src="{{ url_for('candidate_image', product_id=item.product_id, candidate_index=loop.index0) }}" alt="{{ candidate.title }}">
+            <div class="candidate-body">
+              <strong>{{ candidate.title }}</strong>
+              {% if candidate.brand %}<span class="muted">{{ candidate.brand }}</span>{% endif %}
+              <div>
+                <span class="badge {% if candidate.exact_barcode %}exact{% endif %}">{{ 'Exact barcode' if candidate.exact_barcode else ('Name score ' ~ (candidate.score * 100)|round|int ~ '%') }}</span>
+                <span class="badge">{{ candidate.source }}</span>
+              </div>
+              {% if candidate.source_url %}<a href="{{ candidate.source_url }}" target="_blank" rel="noopener">View source record</a>{% endif %}
+              {% if not hidden %}<form method="post" action="{{ url_for('upload', product_id=item.product_id, candidate_index=loop.index0) }}"><button class="primary">Use this picture</button></form>{% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+          <div class="empty"><strong>No candidate found.</strong><br><span class="muted">Add a barcode in Grocy or paste a direct image URL.</span></div>
+        {% endif %}
+      </div>
+    </article>
+  {% else %}
+    <div class="empty">
+      <strong>{{ 'No hidden products.' if show_ignored else 'The review queue is empty.' }}</strong><br>
+      <span class="muted">Run a scan to refresh Grocy products.</span>
+    </div>
+  {% endfor %}
+  </section>
+</main>
+</body>
+</html>

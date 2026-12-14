@@ -1,0 +1,37 @@
+configuration:
+  grocy_url:
+    name: Grocy URL
+    description: Base URL of Grocy, without /api at the end.
+  grocy_api_key:
+    name: Grocy API key
+    description: API key with master-data edit permission.
+  scan_on_start:
+    name: Scan on start
+    description: Scan for missing pictures when the app starts.
+  scan_interval_hours:
+    name: Scheduled scan interval
+    description: Hours between scans; use 0 to disable scheduled scans.
+  allow_name_search:
+    name: Search by product name
+    description: Search Open Food Facts when no exact barcode image is available.
+  auto_upload_barcode_matches:
+    name: Auto-upload exact barcode matches
+    description: Automatically upload only candidates returned for an exact barcode.
+  max_candidates:
+    name: Maximum candidates
+    description: Maximum image candidates retained for each product.
+  minimum_name_score:
+    name: Minimum name-match score
+    description: Reject weak name-search matches below this value.
+  image_size:
+    name: Image size
+    description: Width and height of the normalized square JPEG uploaded to Grocy.
+  jpeg_quality:
+    name: JPEG quality
+    description: JPEG quality used for uploaded images.
+  allow_private_image_urls:
+    name: Allow private image URLs
+    description: Permit manual URLs that resolve to local or private network addresses.
+  open_food_facts_contact:
+    name: Open Food Facts contact
+    description: Contact text included in the API User-Agent, preferably an email or site.
